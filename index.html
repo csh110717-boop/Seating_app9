@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>자리배치프로그램: AI가 만든 인터랙티브</title>
+    <style>
+        /* --------------------- 기본 스타일: 사용자 제작 느낌 --------------------- */
+        body {
+            font-family: 'Noto Sans KR', sans-serif; /* 세련된 폰트 */
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            background-color: #e9ecef; /* 부드러운 배경색 */
+            color: #333;
+        }
+        h1 {
+            color: #4a69bd; /* 강조색 */
+            margin-bottom: 25px;
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.1);
+        }
+
+        /* --------------------- 설정 영역 ---------------------- */
+        .controls {
+            background-color: #ffffff;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 6px 15px rgba(0, 0, 0, 0.1);
+            margin-bottom: 30px;
+            width: 90%;
+            max-width: 700px;
+            border-left: 5px solid #4a69bd; /* 포인트 라인 */
+        }
+        .control-group {
+            display: flex;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+        .controls label {
+            min-width: 100px;
+            font-weight: bold;
+            color: #2c3e50;
+        }
+        .controls input[type="number"] {
+            width: 60px;
+            padding: 8px;
+            margin-right: 20px;
+            border: 1px solid #ced4da;
+            border-radius: 6px;
+            text-align: center;
+            transition: border-color 0.3s;
+        }
+        .controls input[type="number"]:focus {
+            border-color: #4a69bd;
+            outline: none;
+        }
+        .controls button {
+            background-color: #4a69bd;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background-color 0.3s, transform 0.1s;
+            margin-left: 10px;
+        }
+        .controls button:hover {
+            background-color: #3855a0;
+        }
+        .controls button:active {
+            transform: scale(0.98);
+        }
+        .action-buttons {
+            display: flex;
+            justify-content: flex-end;
+            margin-top: 20px;
+        }
+
+        /* ---------------------- 교실 영역 ---------------------- */
+        .room-container {
+            width: 90%;
+            max-width: 700px;
+            background-color: #ffffff;
+            border: 2px solid #adb5bd;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.05);
+            text-align: center;
+        }
+        .blackboard {
+            background-color: #3a3f47;
+            color: #e0e0e0;
+            padding: 15px;
+            margin-bottom: 25px;
+            border-radius: 6px;
+            font-size: 1.2em;
+        }
+        .seat-grid {
+            display: inline-grid;
+            gap: 15px;
+            padding: 10px;
+            background-color: #f8f9fa; /* 그리드 배경 */
+            border-radius: 8px;
+        }
+        .seat {
+            width: 80px;
+            height: 80px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background-color: #f7f7f7;
+            border: 2px solid #4a69bd;
+            border-radius: 8px;
+            font-size: 1.5em;
+            font-weight: 900;
+            color: #4a69bd;
+            transition: all 0.3s ease;
+            cursor: pointer;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        }
+        .seat.occupied {
+            background-color: #d4edda; /* 배치된 자리 */
+            color: #155724;
+            border-color: #155724;
+            cursor: default;
+        }
+        .seat.empty {
+            background-color: #f8d7da; /* 빈 자리 */
+            color: #721c24;
+            border-color: #721c24;
+        }
+        .seat-info {
+            font-size: 0.8em;
+            font-weight: normal;
+            margin-top: 5px;
+            color: #6c757d;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>자리배치프로그램</h1>
+
+    <div class="controls">
+        <div class="control-group">
+            <label for="totalStudents">총 인원 (번호 1부터):</label>
+            <input type="number" id="totalStudents" value="20" min="1" max="36">
+        </div>
+
+        <div class="control-group">
+            <label for="rows">행 (가로):</label>
+            <input type="number" id="rows" value="4" min="1" max="6">
+            <label for="cols">열 (세로):</label>
+            <input type="number" id="cols" value="5" min="1" max="6">
+        </div>
+        
+        <div class="action-buttons">
+            <button onclick="generateGrid(true)">교실 설정 적용</button>
+            <button onclick="shuffleSeats()">자리 랜덤 배치</button>
+            <button onclick="resetAndClear()">초기화 (저장된 자리 삭제)</button>
+            <button onclick="generateShareLink()" style="background-color: #e67e22;">공유 링크 생성</button>
+        </div>
+    </div>
+
+    <div class="room-container">
+        <div class="blackboard">칠 판 (앞)</div>
+        <div class="seat-grid" id="seatGrid">
+            </div>
+    </div>
+
+    <script>
+        const seatGrid = document.getElementById('seatGrid');
+        const rowsInput = document.getElementById('rows');
+        const colsInput = document.getElementById('cols');
+        const totalStudentsInput = document.getElementById('totalStudents');
+
+        let sharedArrangement = null; 
+
+        // ******************** 1. 초기화 및 저장/공유 데이터 로드 ********************
+
+        document.addEventListener('DOMContentLoaded', () => {
+            // 1. URL에서 공유 데이터 로드 시도 (최우선)
+            if (!loadFromUrl()) {
+                // 2. URL 데이터가 없으면 로컬 저장소 데이터 로드 시도
+                loadSettingsAndGrid(true);
+            }
+        });
+
+        /**
+         * 로컬 저장소에서 설정 및 그리드를 로드합니다.
+         */
+        function loadSettingsAndGrid(loadArrangement) {
+            const savedSettings = JSON.parse(localStorage.getItem('seatSettings'));
+            
+            if (savedSettings) {
+                rowsInput.value = savedSettings.rows;
+                colsInput.value = savedSettings.cols;
+                totalStudentsInput.value = savedSettings.totalStudents;
+
+                generateGrid(false); 
+
+                if (loadArrangement) {
+                    const savedSeats = JSON.parse(localStorage.getItem('seatArrangement'));
+                    applyArrangement(savedSeats);
+                }
+            } else {
+                generateGrid(false); 
+            }
+        }
+
+        /**
+         * 배열 정보를 실제 자리에 적용합니다.
+         */
+        function applyArrangement(arrangement) {
+            if (!arrangement) return;
+
+            const seats = document.querySelectorAll('.seat');
+            arrangement.forEach((studentNum, index) => {
+                if (seats[index]) {
+                    // 숫자로 변환된 값이 NaN(Not a Number)이면 빈 문자열로 처리
+                    const num = (studentNum === '' || studentNum === null) ? '' : parseInt(studentNum);
+                    seats[index].dataset.student = num;
+                    updateSeatDisplay(seats[index], num);
+                }
+            });
+        }
+
+        // ******************** 2. 교실 생성 및 저장 ********************
+
+        /**
+         * 교실 그리드를 생성합니다.
+         */
+        function generateGrid(updateStorage = true) {
+            const rows = parseInt(rowsInput.value);
+            const cols = parseInt(colsInput.value);
+            const totalStudents = parseInt(totalStudentsInput.value);
+
+            if (rows < 1 || rows > 6 || cols < 1 || cols > 6 || totalStudents < 1) {
+                alert("행, 열은 1~6 사이의 값, 총 인원은 1 이상의 값을 입력해 주세요.");
+                return; 
+            }
+
+            seatGrid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+            seatGrid.innerHTML = ''; 
+
+            const totalSeats = rows * cols;
+            
+            for (let i = 0; i < totalSeats; i++) {
+                const seat = document.createElement('div');
+                seat.classList.add('seat');
+                seat.dataset.index = i;
+                seat.dataset.student = '';
+                seat.innerHTML = `<div class="student-number"></div><div class="seat-info">자리 ${i + 1}</div>`;
+                seatGrid.appendChild(seat);
+            }
+
+            if (updateStorage) {
+                localStorage.setItem('seatSettings', JSON.stringify({ rows, cols, totalStudents }));
+                localStorage.removeItem('seatArrangement'); 
+                
+                if (updateStorage === true) {
+                    alert("교실 설정이 적용되었습니다. 자리를 배치해 주세요.");
+                }
+            }
+        }
+
+        // ******************** 3. 자리 배치 및 저장 ********************
+
+        function shuffleSeats() {
+            const seats = Array.from(document.querySelectorAll('.seat'));
+            const totalStudents = parseInt(totalStudentsInput.value);
+            const totalSeats = seats.length;
+
+            if (totalStudents > totalSeats) {
+                alert(`총 인원(${totalStudents}명)이 자리 수(${totalSeats}개)보다 많습니다.`);
+                return;
+            }
+            
+            let arrangementToUse = [];
+            let alertMessage = '';
+
+            if (sharedArrangement) {
+                // **[공유 로직]**
+                arrangementToUse = sharedArrangement;
+                sharedArrangement = null; 
+                alertMessage = "공유된 자리 배치 정보로 자리가 적용되었습니다!";
+
+                // 버튼 UI 원상 복구
+                const shuffleButton = document.querySelector('button[onclick="shuffleSeats()"]');
+                if (shuffleButton) {
+                    shuffleButton.textContent = '자리 랜덤 배치';
+                    shuffleButton.style.backgroundColor = '#4a69bd'; 
+                }
+
+            } else {
+                // **[랜덤 로직]**
+
+                let students = [];
+                for (let i = 1; i <= totalStudents; i++) {
+                    students.push(i);
+                }
+
+                // 배열 섞기
+                for (let i = students.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [students[i], students[j]] = [students[j], students[i]];
+                }
+
+                // 배치 결과 배열 생성
+                seats.forEach((seat, index) => {
+                    let studentNum = ''; 
+                    if (index < totalStudents) {
+                        studentNum = students[index];
+                    }
+                    arrangementToUse.push(studentNum);
+                });
+                alertMessage = "자리가 성공적으로 랜덤 배치 및 저장되었습니다!";
+            }
+
+            // 4. 자리에 배치 적용 및 로컬 저장 
+            applyArrangement(arrangementToUse);
+            localStorage.setItem('seatArrangement', JSON.stringify(arrangementToUse));
+            alert(alertMessage);
+        }
+
+        // ******************** 4. 자리 디스플레이 업데이트 ********************
+
+        function updateSeatDisplay(seatElement, studentNumber) {
+            const numDisplay = seatElement.querySelector('.student-number');
+            
+            seatElement.classList.remove('occupied', 'empty');
+
+            if (studentNumber && studentNumber !== '') {
+                numDisplay.textContent = studentNumber;
+                seatElement.classList.add('occupied');
+            } else {
+                numDisplay.textContent = '빈자리';
+                seatElement.classList.add('empty');
+            }
+        }
+
+        // ******************** 5. 초기화 함수 ********************
+
+        function resetAndClear() {
+            if (confirm("현재 배치와 설정 값을 완전히 초기화하시겠습니까? (로컬 저장된 모든 정보가 삭제됩니다)")) {
+                localStorage.removeItem('seatSettings');
+                localStorage.removeItem('seatArrangement');
+                sharedArrangement = null; 
+                
+                rowsInput.value = 4;
+                colsInput.value = 5;
+                totalStudentsInput.value = 20;
+
+                generateGrid(true);
+                alert("초기화가 완료되었습니다.");
+                window.location.href = window.location.pathname; 
+            }
+        }
+
+
+        // ******************** 6. 공유 기능 (URL 쿼리 파라미터 사용) ********************
+
+        function generateShareLink() {
+            const arrangement = JSON.parse(localStorage.getItem('seatArrangement'));
+            const rows = parseInt(rowsInput.value);
+            const cols = parseInt(colsInput.value);
+            const totalStudents = parseInt(totalStudentsInput.value);
+
+            if (!arrangement || arrangement.every(item => item === '')) {
+                alert("배치된 자리가 없습니다. 자리를 '랜덤 배치'한 후 공유해주세요.");
+                return;
+            }
+
+            const data = { rows, cols, totalStudents, arrangement };
+            const jsonString = JSON.stringify(data);
+
+            const encodedData = btoa(jsonString);
+
+            const baseUrl = window.location.origin + window.location.pathname;
+            const shareLink = `${baseUrl}?data=${encodedData}`;
+
+            navigator.clipboard.writeText(shareLink).then(() => {
+                alert(`공유 링크가 클립보드에 복사되었습니다!\n\n${shareLink}`);
+            }).catch(err => {
+                console.error('클립보드 복사 실패:', err);
+                prompt('아래 링크를 복사하여 공유하세요:', shareLink);
+            });
+        }
+
+        function loadFromUrl() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const encodedData = urlParams.get('data');
+
+            if (encodedData) {
+                try {
+                    // **[버그 수정]** atob() 디코딩 실패 시 오류 처리 강화
+                    const jsonString = atob(encodedData);
+                    const data = JSON.parse(jsonString);
+
+                    rowsInput.value = data.rows;
+                    colsInput.value = data.cols;
+                    totalStudentsInput.value = data.totalStudents;
+
+                    generateGrid(false); 
+                    
+                    sharedArrangement = data.arrangement; 
+
+                    const shuffleButton = document.querySelector('button[onclick="shuffleSeats()"]');
+                    if (shuffleButton) {
+                        shuffleButton.textContent = '공유된 자리 배치 보기';
+                        shuffleButton.style.backgroundColor = '#27ae60'; 
+                    }
+
+                    alert("공유 링크로부터 설정이 로드되었습니다! '공유된 자리 배치 보기' 버튼을 누르면 자리가 나타납니다.");
+                    return true; 
+                } catch (e) {
+                    console.error("URL 공유 데이터 로드 실패 (데이터 손상 또는 형식 오류):", e);
+                    // 실패하더라도 JavaScript 실행을 중단하지 않고 정상 로드 흐름으로 보냅니다.
+                    return false;
+                }
+            }
+            return false; 
+        }
+    </script>
+</body>
+</html>
